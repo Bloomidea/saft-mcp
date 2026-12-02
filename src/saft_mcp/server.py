@@ -297,18 +297,26 @@ async def saft_export(
     export_type: str,
     file_path: str,
     filters: dict[str, Any] | None = None,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
     """Export query results to a CSV file.
 
     Args:
         export_type: What to export: invoices, customers, products, tax_summary, anomalies.
-        file_path: Output CSV file path.
+        file_path: Output file path; must end in .csv.
         filters: Optional filters (same as the corresponding query tool parameters).
+        overwrite: Replace the file if it already exists. Defaults to false.
 
     Returns file path, row count, and column names.
     """
     session = await _get_session(ctx)
-    return export_csv(session, export_type=export_type, file_path=file_path, filters=filters)
+    return export_csv(
+        session,
+        export_type=export_type,
+        file_path=file_path,
+        filters=filters,
+        overwrite=overwrite,
+    )
 
 
 @mcp.tool()

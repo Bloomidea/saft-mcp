@@ -6,7 +6,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/saft-mcp?style=flat-square)](https://pypi.org/project/saft-mcp/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/bybloom-ai/saft-mcp/ci.yml?style=flat-square&label=CI)](https://github.com/bybloom-ai/saft-mcp/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/Bloomidea/saft-mcp/ci.yml?style=flat-square&label=CI)](https://github.com/Bloomidea/saft-mcp/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://python.org)
 [![SAF-T PT 1.04_01](https://img.shields.io/badge/SAF--T%20PT-1.04__01-green?style=flat-square)](https://info.portaldasfinancas.gov.pt/pt/apoio_contribuinte/SAFT_PT/Paginas/news-saf-t-702.aspx)
 
@@ -42,7 +42,7 @@ pip install saft-mcp
 Ou a partir do source:
 
 ```bash
-git clone https://github.com/bybloom-ai/saft-mcp.git
+git clone https://github.com/Bloomidea/saft-mcp.git
 cd saft-mcp
 uv sync
 ```
@@ -113,7 +113,7 @@ Carrega e analisa um ficheiro SAF-T PT XML. Deve ser chamado primeiro, antes de 
 
 Devolve nome da empresa, NIF, período fiscal, versão SAF-T e contagens de registos (clientes, produtos, faturas, pagamentos).
 
-Suporta encodings Windows-1252 e UTF-8, stripping de BOM e deteção automática de namespace. Ficheiros até 50 MB são analisados com DOM completo; ficheiros maiores usam streaming.
+Suporta encodings Windows-1252 e UTF-8, stripping de BOM e deteção automática de namespace. Os ficheiros são lidos por inteiro para memória, até `SAFT_MCP_MAX_FILE_SIZE_BYTES` (500 MB por omissão).
 
 ---
 
@@ -293,10 +293,11 @@ Exportar dados para ficheiros CSV para uso em folhas de cálculo ou outras ferra
 | Parâmetro | Tipo | Default | Descrição |
 |-----------|------|---------|-----------|
 | `export_type` | string | - | `invoices`, `customers`, `products`, `tax_summary` ou `anomalies` |
-| `file_path` | string | - | Caminho do ficheiro CSV de saída |
+| `file_path` | string | - | Caminho do ficheiro de saída; tem de terminar em `.csv` |
 | `filters` | dict | - | Filtros opcionais (mesmos da ferramenta de consulta correspondente) |
+| `overwrite` | bool | false | Substitui o ficheiro se já existir |
 
-Devolve caminho do ficheiro, contagem de linhas e nomes das colunas.
+Devolve caminho do ficheiro, contagem de linhas e nomes das colunas. Um ficheiro que já exista só é substituído com `overwrite` a true.
 
 ---
 
@@ -349,13 +350,32 @@ Todas as definições são configuráveis por variáveis de ambiente com o prefi
 
 | Variável | Default | Descrição |
 |----------|---------|-----------|
-| `SAFT_MCP_STREAMING_THRESHOLD_BYTES` | 52428800 (50 MB) | Ficheiros acima deste valor usam streaming |
 | `SAFT_MCP_MAX_FILE_SIZE_BYTES` | 524288000 (500 MB) | Tamanho máximo de ficheiro aceite |
 | `SAFT_MCP_SESSION_TIMEOUT_SECONDS` | 1800 (30 min) | Expiração de sessão após inatividade |
 | `SAFT_MCP_MAX_CONCURRENT_SESSIONS` | 5 | Máximo de ficheiros carregados em simultâneo |
 | `SAFT_MCP_DEFAULT_QUERY_LIMIT` | 50 | Resultados por página por defeito |
 | `SAFT_MCP_MAX_QUERY_LIMIT` | 500 | Máximo de resultados por página |
-| `SAFT_MCP_LOG_LEVEL` | INFO | Nível de logging |
+| `SAFT_MCP_ALLOWED_DIRS` | (vazio) | Pastas de onde o servidor pode ler ficheiros SAF-T e para onde pode exportar CSV, separadas por `:` (`;` no Windows). Vazio quer dizer sem restrição |
+
+### Acesso a ficheiros
+
+O servidor corre localmente, por stdio, e lê os ficheiros que o assistente de IA lhe pede, com as permissões do seu utilizador. Cada caminho é resolvido (incluindo symlinks e `..`) antes de ser verificado: o `saft_load` e o `saft_compare` só aceitam ficheiros `.xml` até ao tamanho máximo, e o `saft_export` só escreve ficheiros `.csv` e não substitui um ficheiro existente sem que isso seja pedido.
+
+Para manter o assistente dentro das pastas onde estão os ficheiros SAF-T, por exemplo quando também lê conteúdo de terceiros que pode influenciar as chamadas às ferramentas, defina `SAFT_MCP_ALLOWED_DIRS`:
+
+```json
+{
+  "mcpServers": {
+    "saft-mcp": {
+      "command": "/path/to/saft-mcp/.venv/bin/python",
+      "args": ["-m", "saft_mcp"],
+      "env": { "SAFT_MCP_ALLOWED_DIRS": "/Users/eu/SAF-T:/Users/eu/Exportacoes" }
+    }
+  }
+}
+```
+
+Um caminho fora dessas pastas é recusado antes de o servidor verificar se existe.
 
 ---
 
@@ -469,4 +489,4 @@ MIT
 
 ---
 
-Desenvolvido por [bybloom.ai](https://bybloom.ai), uma unidade de negócio da [Bloomidea](https://bloomidea.com)
+Desenvolvido pela [Bloomidea](https://bloomidea.com)

@@ -8,6 +8,7 @@ from typing import Any
 
 from saft_mcp.parser.full_parser import parse_saft_file
 from saft_mcp.parser.models import SaftData
+from saft_mcp.paths import validate_file_path
 from saft_mcp.state import SessionState
 
 ALL_METRICS = ["revenue", "customers", "products", "doc_types", "vat"]
@@ -26,7 +27,7 @@ def compare_saft(
         }
 
     try:
-        data_b = parse_saft_file(file_path)
+        data_b = parse_saft_file(validate_file_path(file_path))
     except Exception as e:
         return {
             "error": f"Failed to parse comparison file: {e}",

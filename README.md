@@ -6,7 +6,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/saft-mcp?style=flat-square)](https://pypi.org/project/saft-mcp/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/bybloom-ai/saft-mcp/ci.yml?style=flat-square&label=CI)](https://github.com/bybloom-ai/saft-mcp/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/Bloomidea/saft-mcp/ci.yml?style=flat-square&label=CI)](https://github.com/Bloomidea/saft-mcp/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://python.org)
 [![SAF-T PT 1.04_01](https://img.shields.io/badge/SAF--T%20PT-1.04__01-green?style=flat-square)](https://info.portaldasfinancas.gov.pt/pt/apoio_contribuinte/SAFT_PT/Paginas/news-saf-t-702.aspx)
 
@@ -42,7 +42,7 @@ pip install saft-mcp
 Or from source:
 
 ```bash
-git clone https://github.com/bybloom-ai/saft-mcp.git
+git clone https://github.com/Bloomidea/saft-mcp.git
 cd saft-mcp
 uv sync
 ```
@@ -113,7 +113,7 @@ Load and parse a SAF-T PT XML file. This must be called first before using any o
 
 Returns company name, NIF, fiscal period, SAF-T version, and record counts (customers, products, invoices, payments).
 
-Handles Windows-1252 and UTF-8 encodings, BOM stripping, and automatic namespace detection. Files under 50 MB are parsed with full DOM; larger files use streaming.
+Handles Windows-1252 and UTF-8 encodings, BOM stripping, and automatic namespace detection. Files are parsed in full into memory, up to `SAFT_MCP_MAX_FILE_SIZE_BYTES` (500 MB by default).
 
 ---
 
@@ -293,10 +293,11 @@ Export data to CSV files for use in spreadsheets or other tools.
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `export_type` | string | - | `invoices`, `customers`, `products`, `tax_summary`, or `anomalies` |
-| `file_path` | string | - | Output CSV file path |
+| `file_path` | string | - | Output file path; must end in `.csv` |
 | `filters` | dict | - | Optional filters (same as corresponding query tool) |
+| `overwrite` | bool | false | Replace the file if it already exists |
 
-Returns file path, row count, and column names.
+Returns file path, row count, and column names. An existing file is never replaced unless `overwrite` is true.
 
 ---
 
@@ -349,13 +350,32 @@ All settings are configurable via environment variables with the `SAFT_MCP_` pre
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SAFT_MCP_STREAMING_THRESHOLD_BYTES` | 52428800 (50 MB) | Files above this use streaming parser |
 | `SAFT_MCP_MAX_FILE_SIZE_BYTES` | 524288000 (500 MB) | Maximum file size accepted |
 | `SAFT_MCP_SESSION_TIMEOUT_SECONDS` | 1800 (30 min) | Session expiry after inactivity |
 | `SAFT_MCP_MAX_CONCURRENT_SESSIONS` | 5 | Maximum simultaneous loaded files |
 | `SAFT_MCP_DEFAULT_QUERY_LIMIT` | 50 | Default results per page |
 | `SAFT_MCP_MAX_QUERY_LIMIT` | 500 | Maximum results per page |
-| `SAFT_MCP_LOG_LEVEL` | INFO | Logging level |
+| `SAFT_MCP_ALLOWED_DIRS` | (empty) | Directories the server may read SAF-T files from and write CSV exports to, separated by `:` (`;` on Windows). Empty means no restriction |
+
+### File access
+
+The server runs locally over stdio and reads the files your AI assistant asks it to load, with your user's permissions. Every path is resolved (symlinks and `..` included) before it is checked: `saft_load` and `saft_compare` accept only `.xml` files up to the size limit, and `saft_export` writes only `.csv` files and does not replace an existing file unless asked.
+
+To keep the assistant inside the folders that hold your SAF-T files, for example when it also reads untrusted content that could steer its tool calls, set `SAFT_MCP_ALLOWED_DIRS`:
+
+```json
+{
+  "mcpServers": {
+    "saft-mcp": {
+      "command": "/path/to/saft-mcp/.venv/bin/python",
+      "args": ["-m", "saft_mcp"],
+      "env": { "SAFT_MCP_ALLOWED_DIRS": "/Users/me/SAF-T:/Users/me/Exports" }
+    }
+  }
+}
+```
+
+A path outside those folders is refused before the server checks whether it exists.
 
 ---
 
@@ -486,4 +506,4 @@ MIT
 
 ---
 
-Built by [bybloom.ai](https://bybloom.ai), a business unit of [Bloomidea](https://bloomidea.com/en)
+Built by [Bloomidea](https://bloomidea.com/en)

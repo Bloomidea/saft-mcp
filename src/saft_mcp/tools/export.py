@@ -6,6 +6,8 @@ import csv
 from pathlib import Path
 from typing import Any
 
+from saft_mcp.exceptions import SaftPathError
+from saft_mcp.paths import validate_output_path
 from saft_mcp.state import SessionState
 from saft_mcp.tools.anomaly_detect import detect_anomalies
 from saft_mcp.tools.query_customers import query_customers
@@ -21,8 +23,13 @@ def export_csv(
     export_type: str,
     file_path: str,
     filters: dict[str, Any] | None = None,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
-    """Export query results to a CSV file."""
+    """Export query results to a CSV file.
+
+    Only .csv files are written, inside SAFT_MCP_ALLOWED_DIRS when it is set, and an
+    existing file is replaced only with overwrite=True.
+    """
     if session.loaded_file is None:
         return {
             "error": "No SAF-T file loaded. Use saft_load first.",
@@ -35,26 +42,44 @@ def export_csv(
             "suggestion": f"Valid types: {', '.join(VALID_EXPORT_TYPES)}",
         }
 
+    try:
+        output = validate_output_path(file_path, overwrite)
+    except SaftPathError as e:
+        return {
+            "error": str(e),
+            "suggestion": "Use a new .csv path (inside SAFT_MCP_ALLOWED_DIRS when set).",
+        }
+
     f = filters or {}
 
     if export_type == "invoices":
-        return _export_invoices(session, file_path, f)
+        return _export_invoices(session, str(output), f, overwrite)
     if export_type == "customers":
-        return _export_customers(session, file_path, f)
+        return _export_customers(session, str(output), f, overwrite)
     if export_type == "products":
-        return _export_products(session, file_path, f)
+        return _export_products(session, str(output), f, overwrite)
     if export_type == "tax_summary":
-        return _export_tax_summary(session, file_path, f)
+        return _export_tax_summary(session, str(output), f, overwrite)
     if export_type == "anomalies":
-        return _export_anomalies(session, file_path, f)
+        return _export_anomalies(session, str(output), f, overwrite)
 
     return {"error": "Unknown export type"}
 
 
-def _write_csv(file_path: str, columns: list[str], rows: list[dict[str, Any]]) -> dict[str, Any]:
+def _write_csv(
+    file_path: str, overwrite: bool, columns: list[str], rows: list[dict[str, Any]]
+) -> dict[str, Any]:
     path = Path(file_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as f:
+    # "x" fails if the file appeared after validation, so it is never replaced unasked.
+    try:
+        handle = path.open("w" if overwrite else "x", newline="", encoding="utf-8")
+    except FileExistsError:
+        return {
+            "error": f"File already exists: {file_path}. Pass overwrite=true to replace it.",
+            "suggestion": "Use a new .csv path (inside SAFT_MCP_ALLOWED_DIRS when set).",
+        }
+    with handle as f:
         writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
         writer.writeheader()
         for row in rows:
@@ -70,6 +95,7 @@ def _export_invoices(
     session: SessionState,
     file_path: str,
     filters: dict[str, Any],
+    overwrite: bool,
 ) -> dict[str, Any]:
     result = query_invoices(session, limit=500, **filters)
     if "error" in result:
@@ -86,13 +112,14 @@ def _export_invoices(
         "status",
         "line_count",
     ]
-    return _write_csv(file_path, columns, result["invoices"])
+    return _write_csv(file_path, overwrite, columns, result["invoices"])
 
 
 def _export_customers(
     session: SessionState,
     file_path: str,
     filters: dict[str, Any],
+    overwrite: bool,
 ) -> dict[str, Any]:
     result = query_customers(session, limit=500, **filters)
     if "error" in result:
@@ -119,13 +146,14 @@ def _export_customers(
         "invoice_count",
         "total_revenue",
     ]
-    return _write_csv(file_path, columns, rows)
+    return _write_csv(file_path, overwrite, columns, rows)
 
 
 def _export_products(
     session: SessionState,
     file_path: str,
     filters: dict[str, Any],
+    overwrite: bool,
 ) -> dict[str, Any]:
     result = query_products(session, limit=500, **filters)
     if "error" in result:
@@ -140,13 +168,14 @@ def _export_products(
         "total_quantity",
         "total_revenue",
     ]
-    return _write_csv(file_path, columns, result["products"])
+    return _write_csv(file_path, overwrite, columns, result["products"])
 
 
 def _export_tax_summary(
     session: SessionState,
     file_path: str,
     filters: dict[str, Any],
+    overwrite: bool,
 ) -> dict[str, Any]:
     result = tax_summary(session, **filters)
     if "error" in result:
@@ -159,13 +188,14 @@ def _export_tax_summary(
         "gross_total",
         "invoice_count",
     ]
-    return _write_csv(file_path, columns, result["entries"])
+    return _write_csv(file_path, overwrite, columns, result["entries"])
 
 
 def _export_anomalies(
     session: SessionState,
     file_path: str,
     filters: dict[str, Any],
+    overwrite: bool,
 ) -> dict[str, Any]:
     checks = filters.get("checks")
     result = detect_anomalies(session, checks=checks)
@@ -182,4 +212,4 @@ def _export_anomalies(
             }
         )
     columns = ["type", "severity", "description", "affected_documents"]
-    return _write_csv(file_path, columns, rows)
+    return _write_csv(file_path, overwrite, columns, rows)

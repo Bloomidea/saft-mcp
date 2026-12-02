@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from saft_mcp.config import settings
 from saft_mcp.parser.full_parser import parse_saft_file
 from saft_mcp.state import SessionState
 from saft_mcp.tools.compare import compare_saft
@@ -28,6 +29,26 @@ class TestCompare:
         session = SessionState()
         result = compare_saft(session, file_path="dummy.xml")
         assert "error" in result
+
+    def test_rejects_non_xml_comparison_file(self, tmp_path):
+        """The second file goes through the same checks as saft_load (issue #1)."""
+        secret = tmp_path / "id_rsa"
+        secret.write_text('xmlns="urn:OECD:StandardAuditFile-Tax:PT_1.04_01"')
+        session = SessionState()
+        session.loaded_file = object()  # type: ignore[assignment]
+        result = compare_saft(session, file_path=str(secret))
+        assert "Unsupported file type" in result["error"]
+
+    def test_rejects_comparison_file_outside_allowed_dirs(self, monkeypatch, tmp_path):
+        inside = tmp_path / "inside"
+        inside.mkdir()
+        outside = tmp_path / "other.xml"
+        outside.write_text("<AuditFile/>")
+        monkeypatch.setattr(settings, "allowed_dirs", str(inside))
+        session = SessionState()
+        session.loaded_file = object()  # type: ignore[assignment]
+        result = compare_saft(session, file_path=str(outside))
+        assert "outside the allowed directories" in result["error"]
 
     def test_invalid_comparison_file(self, loaded_session):
         result = compare_saft(loaded_session, file_path="/nonexistent/file.xml")

@@ -5,39 +5,11 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from saft_mcp.config import settings
-from saft_mcp.exceptions import SaftFileTooLargeError, SaftParseError
 from saft_mcp.parser.full_parser import parse_saft_file
+from saft_mcp.paths import validate_file_path
 from saft_mcp.state import SessionState
 
-ALLOWED_EXTENSIONS = {".xml"}
-
-
-def validate_file_path(file_path: str) -> str:
-    """Validate and normalize a SAF-T file path."""
-    resolved = os.path.realpath(file_path)
-
-    if not os.path.exists(resolved):
-        raise SaftParseError(f"File not found: {file_path}")
-
-    if not os.path.isfile(resolved):
-        raise SaftParseError(f"Path is not a file: {file_path}")
-
-    _, ext = os.path.splitext(resolved)
-    if ext.lower() not in ALLOWED_EXTENSIONS:
-        raise SaftParseError(f"Unsupported file type: {ext}. Expected .xml")
-
-    size = os.path.getsize(resolved)
-    if size == 0:
-        raise SaftParseError("File is empty (0 bytes)")
-
-    if size > settings.max_file_size_bytes:
-        raise SaftFileTooLargeError(
-            f"File size {size / 1024 / 1024:.0f} MB exceeds limit of "
-            f"{settings.max_file_size_bytes / 1024 / 1024:.0f} MB"
-        )
-
-    return resolved
+__all__ = ["load_saft", "validate_file_path"]
 
 
 def load_saft(session: SessionState, file_path: str) -> dict[str, Any]:

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from saft_mcp.config import settings
 from saft_mcp.parser.full_parser import parse_saft_file
 from saft_mcp.state import SessionState
 from saft_mcp.tools.export import export_csv
@@ -30,14 +31,51 @@ class TestExport:
             result = export_csv(session, export_type="invoices", file_path=f.name)
         assert "error" in result
 
+    def test_rejects_non_csv_extension(self, tmp_path):
+        """saft_export must not write arbitrary files such as shell profiles (issue #1)."""
+        session = SessionState()
+        session.loaded_file = object()  # type: ignore[assignment]
+        target = tmp_path / ".zshrc"
+        result = export_csv(session, export_type="invoices", file_path=str(target))
+        assert "Expected .csv" in result["error"]
+        assert not target.exists()
+
+    def test_refuses_to_overwrite_by_default(self, tmp_path):
+        session = SessionState()
+        session.loaded_file = object()  # type: ignore[assignment]
+        target = tmp_path / "report.csv"
+        target.write_text("keep me")
+        result = export_csv(session, export_type="invoices", file_path=str(target))
+        assert "already exists" in result["error"]
+        assert target.read_text() == "keep me"
+
+    def test_rejects_output_outside_allowed_dirs(self, monkeypatch, tmp_path):
+        inside = tmp_path / "inside"
+        inside.mkdir()
+        monkeypatch.setattr(settings, "allowed_dirs", str(inside))
+        session = SessionState()
+        session.loaded_file = object()  # type: ignore[assignment]
+        target = tmp_path / "report.csv"
+        result = export_csv(session, export_type="invoices", file_path=str(target))
+        assert "outside the allowed directories" in result["error"]
+        assert not target.exists()
+
+    def test_overwrite_replaces_existing_file(self, loaded_session, tmp_path):
+        target = tmp_path / "report.csv"
+        target.write_text("old")
+        result = export_csv(
+            loaded_session, export_type="customers", file_path=str(target), overwrite=True
+        )
+        assert "error" not in result
+        assert target.read_text().startswith("customer_id,")
+
     def test_invalid_export_type(self, loaded_session):
         with tempfile.NamedTemporaryFile(suffix=".csv") as f:
             result = export_csv(loaded_session, export_type="invalid", file_path=f.name)
         assert "error" in result
 
-    def test_export_invoices(self, loaded_session):
-        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as f:
-            path = f.name
+    def test_export_invoices(self, loaded_session, tmp_path):
+        path = str(tmp_path / "out.csv")
         result = export_csv(loaded_session, export_type="invoices", file_path=path)
         assert "error" not in result
         assert result["row_count"] > 0
@@ -47,47 +85,37 @@ class TestExport:
             reader = csv.DictReader(f)
             rows = list(reader)
         assert len(rows) == result["row_count"]
-        Path(path).unlink()
 
-    def test_export_customers(self, loaded_session):
-        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as f:
-            path = f.name
+    def test_export_customers(self, loaded_session, tmp_path):
+        path = str(tmp_path / "out.csv")
         result = export_csv(loaded_session, export_type="customers", file_path=path)
         assert "error" not in result
         assert result["row_count"] > 0
         assert "customer_id" in result["columns"]
         assert "company_name" in result["columns"]
-        Path(path).unlink()
 
-    def test_export_products(self, loaded_session):
-        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as f:
-            path = f.name
+    def test_export_products(self, loaded_session, tmp_path):
+        path = str(tmp_path / "out.csv")
         result = export_csv(loaded_session, export_type="products", file_path=path)
         assert "error" not in result
         assert result["row_count"] > 0
         assert "product_code" in result["columns"]
-        Path(path).unlink()
 
-    def test_export_tax_summary(self, loaded_session):
-        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as f:
-            path = f.name
+    def test_export_tax_summary(self, loaded_session, tmp_path):
+        path = str(tmp_path / "out.csv")
         result = export_csv(loaded_session, export_type="tax_summary", file_path=path)
         assert "error" not in result
         assert result["row_count"] > 0
         assert "taxable_base" in result["columns"]
-        Path(path).unlink()
 
-    def test_export_anomalies(self, loaded_session):
-        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as f:
-            path = f.name
+    def test_export_anomalies(self, loaded_session, tmp_path):
+        path = str(tmp_path / "out.csv")
         result = export_csv(loaded_session, export_type="anomalies", file_path=path)
         assert "error" not in result
         assert "type" in result["columns"]
-        Path(path).unlink()
 
-    def test_export_with_filters(self, loaded_session):
-        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as f:
-            path = f.name
+    def test_export_with_filters(self, loaded_session, tmp_path):
+        path = str(tmp_path / "out.csv")
         result = export_csv(
             loaded_session,
             export_type="invoices",
@@ -100,4 +128,3 @@ class TestExport:
             reader = csv.DictReader(f)
             for row in reader:
                 assert row["invoice_type"] == "NC"
-        Path(path).unlink()

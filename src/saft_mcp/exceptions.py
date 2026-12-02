@@ -27,3 +27,7 @@ class SaftEncodingError(SaftError):
 
 class SaftStreamingUnsupportedError(SaftError):
     """Tool requires full parse mode but file was loaded in streaming mode."""
+
+
+class SaftPathError(SaftError):
+    """Path is outside the allowed directories, or not acceptable as an output file."""
