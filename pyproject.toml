@@ -1,11 +1,11 @@
 [project]
 name = "saft-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server for parsing and analyzing Portuguese SAF-T XML files"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [
-    { name = "bybloom.ai", email = "hello@bybloom.ai" },
+    { name = "Bloomidea", email = "info@bloomidea.com" },
 ]
 readme = "README.md"
 keywords = ["mcp", "saft", "saft-pt", "tax", "portugal", "invoices", "audit"]
@@ -38,9 +38,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/bybloom-ai/saft-mcp"
-Repository = "https://github.com/bybloom-ai/saft-mcp"
-Issues = "https://github.com/bybloom-ai/saft-mcp/issues"
+Homepage = "https://github.com/Bloomidea/saft-mcp"
+Repository = "https://github.com/Bloomidea/saft-mcp"
+Issues = "https://github.com/Bloomidea/saft-mcp/issues"
 
 [build-system]
 requires = ["hatchling"]
